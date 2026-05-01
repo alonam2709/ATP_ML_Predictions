@@ -1,4 +1,29 @@
-# Roland Garros Prediction Project: Dataset Features
+This project predicts the outcome of professional ATP tennis matches using historical data. It involves data exploration, advanced feature engineering, model training, and an interactive prediction script.
+
+## Project Structure
+
+*   **`1_data_exploration.ipynb`**: Cleans and processes raw ATP match data. Performs advanced feature engineering including:
+    *   Shifted EWMA with Bayesian Shrinkage for player form and baseline stats.
+    *   Pre-match Head-to-Head (H2H) win rates.
+    *   Tennis-Abstract style dynamic K-factor Elo ratings (overall, surface-specific, and versus handedness).
+    *   Recent short-term and long-term win rates.
+    *   Data augmentation via the "Difference Approach" (Player 1 stats minus Player 2 stats).
+    *   Generates references like `all_players.csv`.
+*   **`2_model_training.ipynb`**: Trains and evaluates multiple supervised machine learning models: Logistic Regression, Random Forest Classifier, and a Tuned XGBoost Classifier. It scales features, evaluates accuracy, and checks feature importances.
+*   **`predict_match.py`**: An interactive command-line Python script that simulates a realistic upcoming match. It takes two players and a surface, loads recent datasets to evaluate match conditions, automatically trains the XGBoost model, and predicts the win probability for Player 1.
+
+## How to Run a Prediction
+
+Execute the predictor script via your terminal:
+```bash
+python predict_match.py
+```
+You will be prompted to enter Player 1's ID, Player 2's ID, and the surface.
+
+### Finding Player IDs
+To make predictions using the `predict_match.py` script, you need specific player IDs. A complete, alphabetical mapping of player names to their respective player IDs can be found in `processed_data/all_players.csv`.
+
+---
 
 ## Raw Data Features (Jeff Sackmann's ATP Match Data)
 
