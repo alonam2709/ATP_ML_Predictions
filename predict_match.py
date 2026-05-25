@@ -1,3 +1,6 @@
+import os
+import pickle
+
 import pandas as pd
 import numpy as np
 from xgboost import XGBClassifier
@@ -29,21 +32,32 @@ def train_model():
     xgb_clf_tuned.fit(X_train, y_train)
     return xgb_clf_tuned, X_train.columns
 
-def predict_winner(p1_id, p2_id, surface):
-    print("Training model...")
-    model, feature_cols = train_model()
-    
-    import pickle
-    import os
-
-    state_file = 'processed_data/export_state.pkl'
+def load_state(state_file='processed_data/export_state.pkl'):
     if not os.path.exists(state_file):
-        print(f"Tracking state file '{state_file}' not found. Please run 1_data_exploration.ipynb completely first to generate it.")
-        return
-        
+        raise FileNotFoundError(
+            f"Tracking state file '{state_file}' not found. Please run 1_data_exploration.ipynb completely first to generate it."
+        )
+
     with open(state_file, 'rb') as f:
-        state = pickle.load(f)
-        
+        return pickle.load(f)
+
+
+def _default_profile(ewma_columns):
+    profile = {
+        'rank': 0,
+        'rank_points': 0,
+        'age': 0,
+        'ht': 0,
+        'hand': 'U',
+    }
+
+    for col in ewma_columns:
+        profile[col] = 0
+
+    return profile
+
+
+def _build_feature_row(p1_id, p2_id, surface, state):
     profiles = state['player_profiles']
     elo_ratings = state['elo_ratings']
     surface_elo_ratings = state['surface_elo_ratings']
@@ -52,13 +66,9 @@ def predict_winner(p1_id, p2_id, surface):
     h2h_surf_records = state['h2h_surf_records']
     recent_outcomes = state['recent_outcomes']
     ewma_columns = state['ewma_columns']
-    
-    if p1_id not in profiles or p2_id not in profiles:
-        print("One or both players not found in historical data.")
-        return
-        
-    p1_prof = profiles[p1_id]
-    p2_prof = profiles[p2_id]
+
+    p1_prof = profiles.get(p1_id) or _default_profile(ewma_columns)
+    p2_prof = profiles.get(p2_id) or _default_profile(ewma_columns)
     
     p1_hand = p1_prof.get('hand', 'U') if pd.notna(p1_prof.get('hand')) else 'U'
     p2_hand = p2_prof.get('hand', 'U') if pd.notna(p2_prof.get('hand')) else 'U'
@@ -139,11 +149,34 @@ def predict_winner(p1_id, p2_id, surface):
     
     for col in ewma_columns:
         row[f'diff_{col}'] = get_diff(p1_prof.get(col, 0), p2_prof.get(col, 0))
-        
-    features = pd.DataFrame([row])[feature_cols]
 
-    pred = model.predict_proba(features)[0]
-    
+    return row
+
+
+def predict_match(model, feature_cols, state, p1_id, p2_id, surface):
+    row = _build_feature_row(p1_id, p2_id, surface, state)
+    if row is None:
+        return None
+
+    features = pd.DataFrame([row])[feature_cols]
+    return model.predict_proba(features)[0]
+
+
+def predict_winner(p1_id, p2_id, surface):
+    print("Training model...")
+    model, feature_cols = train_model()
+
+    try:
+        state = load_state()
+    except FileNotFoundError as exc:
+        print(str(exc))
+        return
+
+    pred = predict_match(model, feature_cols, state, p1_id, p2_id, surface)
+    if pred is None:
+        print("One or both players not found in historical data.")
+        return
+
     print(f"\nPrediction for Match: {p1_id} vs {p2_id} on {surface}")
     print(f"Probability of Player {p1_id} winning: {pred[1]*100:.2f}%")
     print(f"Probability of Player {p2_id} winning: {pred[0]*100:.2f}%")
